@@ -48,9 +48,14 @@ export class App {
     this.prompt = '';
     this.isLoading = true;
 
+
+    //to get the previous messages and add them to the prompt
+    const MsgPrompt = `/no_think  + ${this.chats().filter(chatthread => chatthread.id === this.activeChatId)[0].messages.map(message => `${message.role}: ${message.content}`).join('\n')}`;
+    console.log(MsgPrompt);
+
     try {
       if (this.mode === 'text') {
-        const assistantReply = await this.aiService.sendTextMessage(this.apiKey, trimmedPrompt);
+        const assistantReply = await this.aiService.sendTextMessage(this.apiKey, MsgPrompt);
         this.addMessage({ role: 'assistant', content: assistantReply });
       } else {
         const imageUrl = await this.aiService.generateImage(this.apiKey, trimmedPrompt);
