@@ -7,6 +7,7 @@ import { API_KEY } from './ApiKey';
 interface ChatThread {
   id: string;
   title: string;
+  mode: ChatMode;
   messages: ChatMessage[];
 }
 
@@ -17,12 +18,7 @@ interface ChatThread {
 })
 export class App {
   private readonly storageKey = 'chat_threads_v1';
-  private readonly defaultAssistantMessage: ChatMessage = {
-    role: 'assistant',
-    content: 'Hi! Choose text mode for chat replies or image mode to generate images.'
-  };
 
-  mode: ChatMode = 'text';
   prompt = '';
   apiKey = API_KEY;
   isLoading = false;
@@ -36,10 +32,11 @@ export class App {
   }
 
   async submitPrompt(): Promise<void> {
+    const activeChat = this.getActiveChat();
     const trimmedPrompt = this.prompt.trim();
     this.errorMessage = '';
 
-    if (!trimmedPrompt) {
+    if (!trimmedPrompt || !activeChat) {
       return;
     }
 
@@ -48,17 +45,18 @@ export class App {
     this.prompt = '';
     this.isLoading = true;
 
+    const messagePrompt = this.messages()
+      .map((message) => `${message.role}: ${message.content}`)
+      .join('\n');
 
-    //to get the previous messages and add them to the prompt
-    const MsgPrompt = `/no_think  + ${this.chats().filter(chatthread => chatthread.id === this.activeChatId)[0].messages.map(message => `${message.role}: ${message.content}`).join('\n')}`;
-    console.log(MsgPrompt);
+    console.log(messagePrompt);
 
     try {
-      if (this.mode === 'text') {
-        const assistantReply = await this.aiService.sendTextMessage(this.apiKey, MsgPrompt);
+      if (activeChat.mode === 'text') {
+        const assistantReply = await this.aiService.sendTextMessage(messagePrompt);
         this.addMessage({ role: 'assistant', content: assistantReply });
       } else {
-        const imageUrl = await this.aiService.generateImage(this.apiKey, trimmedPrompt);
+        const imageUrl = await this.aiService.generateImage(trimmedPrompt);
         this.addMessage({
           role: 'assistant',
           content: imageUrl ? 'Image generated successfully.' : 'No image was generated.',
@@ -72,12 +70,8 @@ export class App {
     }
   }
 
-  setMode(mode: ChatMode): void {
-    this.mode = mode;
-  }
-
-  createChat(): void {
-    const newChat = this.buildNewChat();
+  createChat(mode: ChatMode): void {
+    const newChat = this.buildNewChat(mode);
     this.chats.update((currentChats) => [newChat, ...currentChats]);
     this.selectChat(newChat.id);
     this.persistChats();
@@ -92,6 +86,28 @@ export class App {
     this.activeChatId = chatId;
     this.messages.set(selectedChat.messages);
     this.errorMessage = '';
+  }
+
+  deleteChat(chatId: string): void {
+    const remainingChats = this.chats().filter((chat) => chat.id !== chatId);
+
+    if (remainingChats.length === 0) {
+      const fallbackChat = this.buildNewChat('text');
+      this.chats.set([fallbackChat]);
+      this.selectChat(fallbackChat.id);
+      this.persistChats();
+      return;
+    }
+
+    this.chats.set(remainingChats);
+    if (this.activeChatId === chatId) {
+      this.selectChat(remainingChats[0].id);
+    }
+    this.persistChats();
+  }
+
+  getActiveChatMode(): ChatMode {
+    return this.getActiveChat()?.mode ?? 'text';
   }
 
   private formatError(error: unknown): string {
@@ -116,7 +132,7 @@ export class App {
     const storedChats = this.loadChatsFromStorage();
 
     if (storedChats.length === 0) {
-      const firstChat = this.buildNewChat();
+      const firstChat = this.buildNewChat('text');
       this.chats.set([firstChat]);
       this.selectChat(firstChat.id);
       this.persistChats();
@@ -127,11 +143,12 @@ export class App {
     this.selectChat(storedChats[0].id);
   }
 
-  private buildNewChat(): ChatThread {
+  private buildNewChat(mode: ChatMode): ChatThread {
     return {
       id: crypto.randomUUID(),
       title: 'New Chat',
-      messages: [this.defaultAssistantMessage]
+      mode,
+      messages: [this.buildDefaultAssistantMessage(mode)]
     };
   }
 
@@ -174,12 +191,14 @@ export class App {
           return (
             typeof candidate.id === 'string' &&
             typeof candidate.title === 'string' &&
+            (candidate.mode === 'text' || candidate.mode === 'image' || candidate.mode === undefined) &&
             Array.isArray(candidate.messages)
           );
         })
         .map((chat) => ({
           id: chat.id,
           title: chat.title,
+          mode: chat.mode ?? 'text',
           messages: chat.messages.filter(
             (message): message is ChatMessage =>
               typeof message === 'object' &&
@@ -192,5 +211,19 @@ export class App {
     } catch {
       return [];
     }
+  }
+
+  private buildDefaultAssistantMessage(mode: ChatMode): ChatMessage {
+    return {
+      role: 'assistant',
+      content:
+        mode === 'text'
+          ? 'Hi! This is a text chat. Ask me anything.'
+          : 'Hi! This is an image chat. Describe the image you want me to generate.'
+    };
+  }
+
+  private getActiveChat(): ChatThread | undefined {
+    return this.chats().find((chat) => chat.id === this.activeChatId);
   }
 }
