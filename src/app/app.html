@@ -6,12 +6,12 @@
     </header>
 
     <div class="grid gap-3 border-b border-slate-200 bg-slate-50 p-4 sm:grid-cols-[1fr_auto] sm:p-6">
-      <input
+      <!-- <input
         [(ngModel)]="apiKey"
         type="password"
         placeholder="Enter your OpenAI API key"
         class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none ring-blue-500 transition focus:ring-2"
-      />
+      /> -->
 
       <div class="inline-flex rounded-lg border border-slate-300 bg-white p-1">
         <button
@@ -34,7 +34,7 @@
     </div>
 
     <div class="flex-1 space-y-4 overflow-y-auto bg-slate-100 p-4 sm:p-6">
-      @for (message of messages; track $index) {
+      @for (message of messages(); track $index) {
         <article class="flex" [ngClass]="message.role === 'user' ? 'justify-end' : 'justify-start'">
           <div
             class="max-w-[85%] rounded-2xl px-4 py-3 text-sm shadow-sm"

@@ -1,7 +1,8 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NgClass } from '@angular/common';
 import { AiService, ChatMessage, ChatMode } from './ai.service';
+import { API_KEY } from './ApiKey';
 
 @Component({
   selector: 'app-root',
@@ -11,15 +12,15 @@ import { AiService, ChatMessage, ChatMode } from './ai.service';
 export class App {
   mode: ChatMode = 'text';
   prompt = '';
-  apiKey = '';
+  apiKey = API_KEY;
   isLoading = false;
   errorMessage = '';
-  readonly messages: ChatMessage[] = [
+  readonly messages = signal<ChatMessage[]>([
     {
       role: 'assistant',
       content: 'Hi! Choose text mode for chat replies or image mode to generate images.'
     }
-  ];
+  ]);
 
   constructor(private readonly aiService: AiService) {}
 
@@ -27,26 +28,21 @@ export class App {
     const trimmedPrompt = this.prompt.trim();
     this.errorMessage = '';
 
-    if (!this.apiKey.trim()) {
-      this.errorMessage = 'Please provide your API key first.';
-      return;
-    }
-
     if (!trimmedPrompt) {
       return;
     }
 
-    this.messages.push({ role: 'user', content: trimmedPrompt });
+    this.addMessage({ role: 'user', content: trimmedPrompt });
     this.prompt = '';
     this.isLoading = true;
 
     try {
       if (this.mode === 'text') {
         const assistantReply = await this.aiService.sendTextMessage(this.apiKey, trimmedPrompt);
-        this.messages.push({ role: 'assistant', content: assistantReply });
+        this.addMessage({ role: 'assistant', content: assistantReply });
       } else {
         const imageUrl = await this.aiService.generateImage(this.apiKey, trimmedPrompt);
-        this.messages.push({
+        this.addMessage({
           role: 'assistant',
           content: imageUrl ? 'Image generated successfully.' : 'No image was generated.',
           imageUrl
@@ -69,5 +65,9 @@ export class App {
     }
 
     return 'Failed to contact the AI API. Check your key and try again.';
+  }
+
+  private addMessage(message: ChatMessage): void {
+    this.messages.update((currentMessages) => [...currentMessages, message]);
   }
 }
